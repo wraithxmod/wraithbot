@@ -50,6 +50,11 @@ module.exports = {
     ignoredRoles: [],
   },
 
+  tickets: {
+    logChannel: null, // null = canal de registros general
+    maxOpen: 1,
+  },
+
   birthdays: {
     channel: null,
     role: null,

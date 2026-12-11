@@ -9,6 +9,8 @@ const leveling = require('./modules/leveling');
 const welcome = require('./modules/welcome');
 const misc = require('./modules/misc');
 const giveaways = require('./modules/giveaways');
+const tickets = require('./modules/tickets');
+const { db } = require('./db');
 const scheduler = require('./modules/scheduler');
 
 
@@ -58,10 +60,14 @@ client.on(Events.InteractionCreate, async (i) => {
       if (!i.inGuild()) return i.reply({ content: 'Usa los comandos dentro de un servidor.', flags: MessageFlags.Ephemeral });
       const cmd = client.commands.get(i.commandName);
       if (cmd) await cmd.execute(i);
-    } else if (i.isButton() && i.customId === 'gw_join') {
-      await giveaways.handleJoin(i);
-    } else if (i.isModalSubmit() && i.customId.startsWith('embed_')) {
-      await client.commands.get('embed').modal(i);
+    } else if (i.isButton()) {
+      if (i.customId === 'gw_join') await giveaways.handleJoin(i);
+      else if (i.customId.startsWith('ticket_')) await tickets.handleButton(i);
+    } else if (i.isStringSelectMenu() && i.customId === 'ticket_select') {
+      await tickets.handleSelect(i);
+    } else if (i.isModalSubmit()) {
+      if (i.customId.startsWith('ticket_form:')) await tickets.handleModal(i);
+      else if (i.customId === 'embed_modal') await client.commands.get('embed').modal(i);
     }
   } catch (e) {
     console.error(`Error en /${i.commandName || i.customId}:`, e);
@@ -85,6 +91,7 @@ client.on(Events.GuildMemberAdd, (m) => welcome.onJoin(m).catch(console.error));
 client.on(Events.GuildMemberRemove, (m) => welcome.onLeave(m).catch(console.error));
 client.on(Events.MessageReactionAdd, (r, u) => misc.reaction(r, u, true).catch(console.error));
 client.on(Events.MessageReactionRemove, (r, u) => misc.reaction(r, u, false).catch(console.error));
+client.on(Events.ChannelDelete, (c) => db.prepare("UPDATE tickets SET status = 'closed', closed_at = ? WHERE channel_id = ? AND status = 'open'").run(Date.now(), c.id));
 client.on(Events.MessageDelete, (m) => misc.messageDelete(m).catch(() => {}));
 client.on(Events.MessageUpdate, (a, b) => misc.messageUpdate(a, b).catch(() => {}));
 

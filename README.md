@@ -56,12 +56,13 @@ Crea una aplicación en https://dev.twitch.tv/console/apps (URL de redirección:
 | 🛡️ Moderación | `/ban` (también temporal) `/unban` `/kick` `/mute` `/unmute` `/warn` `/infractions` `/clearwarns` `/clear` `/slowmode` `/lock` `/unlock` |
 | 🤖 AutoMod | `/automod` (palabras prohibidas, invitaciones, enlaces, mayúsculas, spam, menciones, acción, canales/roles ignorados) |
 | 👋 Bienvenidas | `/welcome` (canal, mensaje, tarjeta con imagen, MD, test) `/goodbye` `/autorole` |
+| 🎫 Tickets | `/ticket-config` (tipo-crear, tipo-editar, tipo-borrar, tipos, panel, logs, max) · `/ticket` (cerrar, reclamar, agregar, quitar, renombrar) |
 | 🎭 Roles | `/reactionrole add/remove/list` |
 | 📣 Alertas | `/twitch add/remove/list` `/youtube add/remove/list` |
 | ✨ Personalizados | `/customcommand add/remove/list` → se usan con prefijo, p. ej. `!redes` |
 | ⏰ Temporizados | `/timer add/remove/list` |
 | 🎉 Sorteos y encuestas | `/giveaway start/end/reroll` `/poll` |
-| ✍️ Mensajes | `/embed` (formulario) `/say` |
+| ✍️ Mensajes | `/embed crear` y `/embed editar` (formulario, con foto grande y miniatura subidas desde el móvil o el PC) `/say` |
 | 🎂 Cumpleaños | `/birthday set/remove/list/setup` |
 | ⚙️ Configuración | `/config ver/prefijo/logs/color` |
 | ℹ️ Información | `/help` `/ping` `/avatar` `/userinfo` `/serverinfo` |
@@ -71,6 +72,15 @@ Crea una aplicación en https://dev.twitch.tv/console/apps (URL de redirección:
 - Bienvenida / despedida / niveles / cumpleaños: `{user}` (mención), `{username}`, `{user.name}`, `{server}`, `{membercount}`, y `{level}` en niveles.
 - Comandos personalizados: lo anterior más `{channel}` y `{args}`.
 - Twitch: `{streamer}` `{title}` `{game}` `{link}` · YouTube: `{author}` `{title}` `{link}`.
+
+### Tickets
+
+1. Crea un tipo por cada clase de ticket, cada uno con su categoría y su rol de soporte:
+   `/ticket-config tipo-crear nombre:Soporte rol_soporte:@Staff categoria:📩 Soporte emoji:🛠️`
+   `/ticket-config tipo-crear nombre:Reportes rol_soporte:@Moderador categoria:🚨 Reportes preguntas:¿A quién reportas? | ¿Qué ha pasado?`
+2. Publica el panel: `/ticket-config panel canal:#tickets imagen:(sube una foto) estilo:Botones`
+3. Para cambiar dónde se crean los tickets de un tipo: `/ticket-config tipo-editar id:1 categoria:📩 Nueva categoría`
+4. Al cerrar, la conversación se guarda como .txt en el canal de `/ticket-config logs` y se envía por MD a quien abrió el ticket.
 
 ### Primeros pasos recomendados
 

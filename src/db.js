@@ -47,6 +47,15 @@ CREATE TABLE IF NOT EXISTS giveaways (
   ends_at INTEGER, host_id TEXT, ended INTEGER DEFAULT 0, entrants TEXT DEFAULT '[]', winner_ids TEXT DEFAULT '[]'
 );
 
+CREATE TABLE IF NOT EXISTS ticket_types (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, guild_id TEXT, name TEXT, emoji TEXT, description TEXT,
+  category_id TEXT, support_roles TEXT DEFAULT '[]', message TEXT, questions TEXT
+);
+CREATE TABLE IF NOT EXISTS tickets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, guild_id TEXT, channel_id TEXT, user_id TEXT, type_id INTEGER, number INTEGER,
+  status TEXT, claimed_by TEXT, closed_by TEXT, created_at INTEGER, closed_at INTEGER
+);
+
 CREATE TABLE IF NOT EXISTS birthdays (guild_id TEXT, user_id TEXT, day INTEGER, month INTEGER, PRIMARY KEY (guild_id, user_id));
 CREATE TABLE IF NOT EXISTS birthday_log (guild_id TEXT, user_id TEXT, year INTEGER, PRIMARY KEY (guild_id, user_id, year));
 `);

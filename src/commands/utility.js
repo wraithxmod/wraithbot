@@ -72,37 +72,6 @@ const poll = {
   },
 };
 
-const embedCmd = {
-  category: '✍️ Mensajes',
-  data: new SlashCommandBuilder().setName('embed').setDescription('Crea un mensaje embed bonito')
-    .addChannelOption((o) => o.setName('canal').setDescription('Canal (por defecto este)').addChannelTypes(...TEXT))
-    .setDefaultMemberPermissions(P.ManageMessages),
-  async execute(i) {
-    const ch = i.options.getChannel('canal') || i.channel;
-    const field = (id, label, style, required, max) => new ActionRowBuilder().addComponents(
-      new TextInputBuilder().setCustomId(id).setLabel(label).setStyle(style).setRequired(required).setMaxLength(max));
-    const modal = new ModalBuilder().setCustomId(`embed_${ch.id}`).setTitle('Crear embed').addComponents(
-      field('title', 'Título', TextInputStyle.Short, false, 256),
-      field('description', 'Descripción', TextInputStyle.Paragraph, true, 4000),
-      field('color', 'Color (#RRGGBB)', TextInputStyle.Short, false, 7),
-      field('image', 'URL de imagen', TextInputStyle.Short, false, 500),
-      field('footer', 'Pie de página', TextInputStyle.Short, false, 200));
-    return i.showModal(modal);
-  },
-  async modal(i) {
-    const ch = i.guild.channels.cache.get(i.customId.slice(6));
-    if (!ch) return fail(i, 'Canal no encontrado.');
-    const v = (id) => i.fields.getTextInputValue(id)?.trim();
-    const color = /^#?[0-9a-f]{6}$/i.test(v('color')) ? (v('color').startsWith('#') ? v('color') : `#${v('color')}`) : getSettings(i.guild.id).color;
-    const e = new EmbedBuilder().setColor(color).setDescription(v('description'));
-    if (v('title')) e.setTitle(v('title'));
-    if (/^https?:\/\//.test(v('image'))) e.setImage(v('image'));
-    if (v('footer')) e.setFooter({ text: v('footer') });
-    await ch.send({ embeds: [e] });
-    return ok(i, `Embed enviado a ${ch}.`, true);
-  },
-};
-
 const say = {
   category: '✍️ Mensajes',
   data: new SlashCommandBuilder().setName('say').setDescription('El bot escribe un mensaje')
@@ -219,4 +188,4 @@ const info = [
   },
 ].map((c) => ({ category: 'ℹ️ Información', ...c }));
 
-module.exports = [giveaway, poll, embedCmd, say, birthday, ...info];
+module.exports = [giveaway, poll, say, birthday, ...info];
