@@ -3,6 +3,7 @@ services:
     name: wraithbot
     runtime: node
     plan: starter
+    region: frankfurt
     buildCommand: npm install
     startCommand: npm start
     healthCheckPath: /health
@@ -15,6 +16,8 @@ services:
         sync: false
       - key: API_KEY
         sync: false
+      - key: NODE_VERSION
+        value: "20"
       - key: TZ
         value: Europe/Madrid
       - key: DATABASE_PATH

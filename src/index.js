@@ -11,10 +11,6 @@ const misc = require('./modules/misc');
 const giveaways = require('./modules/giveaways');
 const scheduler = require('./modules/scheduler');
 
-if (!process.env.DISCORD_TOKEN) {
-  console.error('Falta DISCORD_TOKEN en el archivo .env');
-  process.exit(1);
-}
 
 const client = new Client({
   intents: [
@@ -94,6 +90,7 @@ client.on(Events.MessageUpdate, (a, b) => misc.messageUpdate(a, b).catch(() => {
 
 process.on('unhandledRejection', (e) => console.error('Error no controlado:', e));
 
-client.login(process.env.DISCORD_TOKEN);
+if (process.env.DISCORD_TOKEN) client.login(process.env.DISCORD_TOKEN).catch((e) => console.error('❌ No se pudo conectar a Discord:', e.message));
+else console.error('❌ Falta DISCORD_TOKEN: el bot no se conectará a Discord hasta que lo pongas.');
 
 require('./api')(client);
