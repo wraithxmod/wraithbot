@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: wraithbot
+    runtime: node
+    plan: starter
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: DISCORD_TOKEN
+        sync: false
+      - key: TWITCH_CLIENT_ID
+        sync: false
+      - key: TWITCH_CLIENT_SECRET
+        sync: false
+      - key: API_KEY
+        sync: false
+      - key: TZ
+        value: Europe/Madrid
+      - key: DATABASE_PATH
+        value: /var/data/bot.db
+    disk:
+      name: wraithbot-data
+      mountPath: /var/data
+      sizeGB: 1
