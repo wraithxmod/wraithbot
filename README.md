@@ -62,7 +62,7 @@ Crea una aplicación en https://dev.twitch.tv/console/apps (URL de redirección:
 | ✨ Personalizados | `/customcommand add/remove/list` → se usan con prefijo, p. ej. `!redes` |
 | ⏰ Temporizados | `/timer add/remove/list` |
 | 🎉 Sorteos y encuestas | `/giveaway start/end/reroll` `/poll` |
-| ✍️ Mensajes | `/embed crear` y `/embed editar` (formulario, con foto grande y miniatura subidas desde el móvil o el PC) `/say` |
+| ✍️ Mensajes | `/embed crear` y `/embed editar` (formulario, con foto grande y miniatura subidas desde el móvil o el PC, título con enlace y hasta 2 botones con enlace) `/say` |
 | 🎂 Cumpleaños | `/birthday set/remove/list/setup` |
 | ⚙️ Configuración | `/config ver/prefijo/logs/color` |
 | ℹ️ Información | `/help` `/ping` `/avatar` `/userinfo` `/serverinfo` |

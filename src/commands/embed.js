@@ -1,7 +1,7 @@
 // Creador de embeds para moderadores, con fotos subidas desde el móvil o el PC.
 const {
   SlashCommandBuilder, PermissionFlagsBits: P, ChannelType, ModalBuilder, TextInputBuilder, TextInputStyle,
-  ActionRowBuilder, EmbedBuilder, AttachmentBuilder, MessageFlags,
+  ActionRowBuilder, EmbedBuilder, AttachmentBuilder, MessageFlags, ButtonBuilder, ButtonStyle,
 } = require('discord.js');
 const { getSettings } = require('../db');
 const { ok, fail } = require('../utils');
@@ -35,7 +35,26 @@ function modal(values = {}) {
 const imageOpts = (s) => s
   .addAttachmentOption((o) => o.setName('imagen').setDescription('Foto grande del embed'))
   .addAttachmentOption((o) => o.setName('miniatura').setDescription('Foto pequeña arriba a la derecha'))
-  .addStringOption((o) => o.setName('imagen_url').setDescription('O un enlace a una imagen'));
+  .addStringOption((o) => o.setName('imagen_url').setDescription('O un enlace a una imagen'))
+  .addStringOption((o) => o.setName('enlace').setDescription('Enlace al pulsar el título (ej. tu canal de YouTube)'))
+  .addStringOption((o) => o.setName('boton1_texto').setDescription('Texto del 1.er botón con enlace (ej. Ver en Twitch)').setMaxLength(80))
+  .addStringOption((o) => o.setName('boton1_enlace').setDescription('Enlace del 1.er botón'))
+  .addStringOption((o) => o.setName('boton2_texto').setDescription('Texto del 2.º botón con enlace').setMaxLength(80))
+  .addStringOption((o) => o.setName('boton2_enlace').setDescription('Enlace del 2.º botón'));
+
+const URL_RE = /^https?:\/\/\S+$/i;
+function linkButtons(i) {
+  const list = [];
+  for (const n of [1, 2]) {
+    const label = i.options.getString(`boton${n}_texto`);
+    const url = i.options.getString(`boton${n}_enlace`);
+    if (!label && !url) continue;
+    if (!label || !url) throw new Error(`Al botón ${n} le falta el texto o el enlace.`);
+    if (!URL_RE.test(url)) throw new Error(`El enlace del botón ${n} no es válido (tiene que empezar por https://).`);
+    list.push({ label, url });
+  }
+  return list;
+}
 
 module.exports = {
   category: '✍️ Mensajes',
@@ -47,7 +66,8 @@ module.exports = {
     .addSubcommand((s) => imageOpts(s.setName('editar').setDescription('Edita un embed enviado por el bot')
       .addStringOption((o) => o.setName('mensaje_id').setDescription('ID del mensaje').setRequired(true))
       .addChannelOption((o) => o.setName('canal').setDescription('Canal del mensaje (por defecto este)').addChannelTypes(...TEXT))
-      .addBooleanOption((o) => o.setName('quitar_imagenes').setDescription('Quitar la imagen y la miniatura actuales')))),
+      .addBooleanOption((o) => o.setName('quitar_imagenes').setDescription('Quitar la imagen y la miniatura actuales'))
+      .addBooleanOption((o) => o.setName('quitar_botones').setDescription('Quitar los botones con enlace actuales')))),
 
   async execute(i) {
     const sub = i.options.getSubcommand();
@@ -58,9 +78,13 @@ module.exports = {
       thumb = imageInfo(i.options.getAttachment('miniatura'), 'miniatura');
     } catch (e) { return fail(i, e.message); }
     const imageUrl = i.options.getString('imagen_url');
-    if (imageUrl && !/^https?:\/\/\S+$/i.test(imageUrl)) return fail(i, 'El enlace de la imagen no es válido.');
+    if (imageUrl && !URL_RE.test(imageUrl)) return fail(i, 'El enlace de la imagen no es válido.');
+    const link = i.options.getString('enlace');
+    if (link && !URL_RE.test(link)) return fail(i, 'El enlace no es válido (tiene que empezar por https://).');
+    let buttons;
+    try { buttons = linkButtons(i); } catch (e) { return fail(i, e.message); }
 
-    const data = { channelId: ch.id, image, thumb, imageUrl, mention: i.options.getRole('mencion')?.id || null };
+    const data = { channelId: ch.id, image, thumb, imageUrl, link, buttons, mention: i.options.getRole('mencion')?.id || null };
     let values = {};
     if (sub === 'editar') {
       const msg = await ch.messages.fetch(i.options.getString('mensaje_id').trim()).catch(() => null);
@@ -68,7 +92,10 @@ module.exports = {
       if (msg.author.id !== i.client.user.id || !msg.embeds[0]) return fail(i, 'Solo puedo editar embeds que haya enviado yo.');
       const em = msg.embeds[0];
       values = { editing: true, title: em.title, description: em.description, color: em.hexColor, author: em.author?.name, footer: em.footer?.text };
-      Object.assign(data, { editId: msg.id, clearImages: i.options.getBoolean('quitar_imagenes') || false });
+      Object.assign(data, {
+        editId: msg.id, oldUrl: em.url, clearImages: i.options.getBoolean('quitar_imagenes') || false,
+        clearButtons: i.options.getBoolean('quitar_botones') || false,
+      });
     }
     pending.set(i.user.id, data);
     setTimeout(() => pending.get(i.user.id) === data && pending.delete(i.user.id), 15 * 60_000);
@@ -99,6 +126,14 @@ module.exports = {
       if (key === 'image') e.setImage(`attachment://${info.name}`); else e.setThumbnail(`attachment://${info.name}`);
     }
     if (data.imageUrl && !data.image) e.setImage(data.imageUrl);
+    const link = data.link || data.oldUrl;
+    if (link) {
+      e.setURL(link);
+      if (!v('title')) e.setTitle('🔗 Abrir enlace'); // Discord solo hace clicable el título
+    }
+    const components = data.buttons.length
+      ? [new ActionRowBuilder().addComponents(data.buttons.map((b) => new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel(b.label).setURL(b.url)))]
+      : null;
 
     try {
       if (data.editId) {
@@ -116,12 +151,15 @@ module.exports = {
             if (a) { keep.push(a.id); e.setThumbnail(`attachment://${a.name}`); } else e.setThumbnail(old.thumbnail.url);
           }
         }
-        await msg.edit({ embeds: [e], files, attachments: msg.attachments.filter((a) => keep.includes(a.id)).map((a) => a) });
+        await msg.edit({
+          embeds: [e], files, attachments: msg.attachments.filter((a) => keep.includes(a.id)).map((a) => a),
+          ...(components ? { components } : data.clearButtons ? { components: [] } : {}),
+        });
         return ok(i, `Embed editado en ${ch}.`);
       }
       await ch.send({
         content: data.mention ? `<@&${data.mention}>` : undefined,
-        embeds: [e], files, allowedMentions: { roles: data.mention ? [data.mention] : [] },
+        embeds: [e], files, components: components || [], allowedMentions: { roles: data.mention ? [data.mention] : [] },
       });
       return ok(i, `Embed enviado a ${ch}.`);
     } catch (err) {
