@@ -1,18 +1,36 @@
-const { SlashCommandBuilder, PermissionFlagsBits, ChannelType, MessageFlags } = require('discord.js');
-const { db } = require('../db');
+const { SlashCommandBuilder, PermissionFlagsBits, ChannelType, MessageFlags, EmbedBuilder } = require('discord.js');
+const { db, getSettings } = require('../db');
 const { embed, ok, fail, parseDuration, formatDuration, checkTarget, sendLog, unix } = require('../utils');
 
 const P = PermissionFlagsBits;
 
-async function logAction(guild, action, target, mod, reason, duration) {
-  const e = embed(guild.id).setTitle(action).addFields(
-    { name: 'Usuario', value: `${target} (\`${target.id}\`)`, inline: true },
-    { name: 'Moderador', value: `${mod}`, inline: true },
-    { name: 'Razón', value: reason || 'Sin razón' }
-  );
-  if (duration) e.addFields({ name: 'Duración', value: duration, inline: true });
-  await sendLog(guild, e);
+const STYLES = {
+  ban: { title: '🔨 ¡Miembro baneado!', text: (u, m) => `${u} ha sido baneado por ${m}`, color: '#ED4245' },
+  unban: { title: '♻️ ¡Ban retirado!', text: (u, m) => `${u} ha sido desbaneado por ${m}`, color: '#3BA55D' },
+  kick: { title: '👢 ¡Miembro expulsado!', text: (u, m) => `${u} ha sido expulsado por ${m}`, color: '#F0883E' },
+  mute: { title: '🔇 ¡Miembro silenciado!', text: (u, m) => `${u} ha sido silenciado por ${m}`, color: '#FAA61A' },
+  unmute: { title: '🔊 ¡Silencio retirado!', text: (u, m) => `${u} ya puede hablar de nuevo · lo ha quitado ${m}`, color: '#3BA55D' },
+  warn: { title: '⚠️ ¡Miembro advertido!', text: (u, m) => `${u} ha sido advertido por ${m}`, color: '#FEE75C' },
+};
+
+// Publica el aviso de la sanción en el canal (estilo tarjeta) y lo copia al canal de registros.
+async function modAction(i, kind, target, reason, extra = {}) {
+  const st = STYLES[kind];
+  const e = new EmbedBuilder().setColor(st.color).setTitle(st.title)
+    .setDescription(st.text(`\`${target.username}\``, `${i.user}`))
+    .setThumbnail(target.displayAvatarURL?.() || null)
+    .setTimestamp();
+  if (reason !== null) e.addFields({ name: 'Razón', value: reason || 'Sin razón' });
+  if (extra.duration) e.addFields({ name: 'Duración', value: extra.duration, inline: true });
+  if (extra.count) e.addFields({ name: 'Advertencias totales', value: String(extra.count), inline: true });
+
+  const { modlog } = getSettings(i.guild.id);
+  if (modlog && modlog !== i.channelId) {
+    await sendLog(i.guild, EmbedBuilder.from(e).setFooter({ text: `ID del usuario: ${target.id}` }));
+  }
+  return i.reply({ embeds: [e], allowedMentions: { parse: [] } });
 }
+
 const dm = (user, text) => user.send(text).catch(() => {});
 const userOpt = (o) => o.setName('usuario').setDescription('Usuario').setRequired(true);
 const reasonOpt = (o) => o.setName('razon').setDescription('Motivo');
@@ -36,8 +54,7 @@ module.exports = [
       await dm(user, `🔨 Has sido baneado de **${i.guild.name}**${dur ? ` durante ${dur}` : ''}. Razón: ${reason}`);
       await i.guild.members.ban(user.id, { reason: `${i.user.tag}: ${reason}`, deleteMessageSeconds: (i.options.getInteger('borrar_mensajes') || 0) * 86400 });
       if (ms) db.prepare('INSERT OR REPLACE INTO tempbans VALUES (?, ?, ?)').run(i.guild.id, user.id, Date.now() + ms);
-      await logAction(i.guild, '🔨 Ban', user, i.user, reason, dur);
-      return ok(i, `**${user.tag}** ha sido baneado${dur ? ` durante **${dur}**` : ''}. Razón: ${reason}`);
+      return modAction(i, 'ban', user, reason, { duration: dur });
     },
   },
   {
@@ -50,8 +67,7 @@ module.exports = [
       const user = await i.guild.members.unban(id, reason).catch(() => null);
       if (!user) return fail(i, 'Ese usuario no está baneado o la ID no es válida.');
       db.prepare('DELETE FROM tempbans WHERE guild_id = ? AND user_id = ?').run(i.guild.id, id);
-      await logAction(i.guild, '♻️ Unban', user, i.user, reason);
-      return ok(i, `**${user.tag}** ya no está baneado.`);
+      return modAction(i, 'unban', user, reason);
     },
   },
   {
@@ -64,8 +80,7 @@ module.exports = [
       const reason = i.options.getString('razon') || 'Sin razón';
       await dm(member.user, `👢 Has sido expulsado de **${i.guild.name}**. Razón: ${reason}`);
       await member.kick(`${i.user.tag}: ${reason}`);
-      await logAction(i.guild, '👢 Expulsión', member.user, i.user, reason);
-      return ok(i, `**${member.user.tag}** ha sido expulsado. Razón: ${reason}`);
+      return modAction(i, 'kick', member.user, reason);
     },
   },
   {
@@ -82,8 +97,7 @@ module.exports = [
       const reason = i.options.getString('razon') || 'Sin razón';
       await member.timeout(ms, `${i.user.tag}: ${reason}`);
       await dm(member.user, `🔇 Has sido silenciado en **${i.guild.name}** durante ${formatDuration(ms)}. Razón: ${reason}`);
-      await logAction(i.guild, '🔇 Silencio', member.user, i.user, reason, formatDuration(ms));
-      return ok(i, `**${member.user.tag}** silenciado durante **${formatDuration(ms)}**. Razón: ${reason}`);
+      return modAction(i, 'mute', member.user, reason, { duration: formatDuration(ms) });
     },
   },
   {
@@ -93,8 +107,7 @@ module.exports = [
       const member = i.options.getMember('usuario');
       if (!member) return fail(i, 'Ese usuario no está en el servidor.');
       await member.timeout(null).catch(() => {});
-      await logAction(i.guild, '🔊 Fin del silencio', member.user, i.user, '—');
-      return ok(i, `**${member.user.tag}** ya puede hablar.`);
+      return modAction(i, 'unmute', member.user, null);
     },
   },
   {
@@ -110,8 +123,7 @@ module.exports = [
         .run(i.guild.id, user.id, i.user.id, reason, Date.now());
       const count = db.prepare('SELECT COUNT(*) c FROM warnings WHERE guild_id = ? AND user_id = ?').get(i.guild.id, user.id).c;
       await dm(user, `⚠️ Has recibido una advertencia en **${i.guild.name}**: ${reason} (llevas ${count})`);
-      await logAction(i.guild, '⚠️ Advertencia', user, i.user, reason);
-      return ok(i, `**${user.tag}** ha sido advertido (${count} en total). Razón: ${reason}`);
+      return modAction(i, 'warn', user, reason, { count });
     },
   },
   {
